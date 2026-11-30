@@ -7,4 +7,6 @@ data/*.db-wal
 data/*.db-shm
 data/spread_samples.csv
 data/backtest_latest.json
+data/*.zip
+data/*.parquet
 .pytest_cache/

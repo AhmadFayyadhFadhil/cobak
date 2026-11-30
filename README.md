@@ -1,23 +1,96 @@
-# cobak
+# XAUUSD "Sniper" Quantitative Trading Engine
 
-XAUUSD "Sniper" Quantitative Trading Engine (Python + MetaTrader 5).
+Mesin trading algoritmik **XAUUSD (Emas)** berbasis **Python + MetaTrader 5** dengan karakter *Sniper* (selektif, single-position tanpa Martingale/Grid/Averaging, proteksi drawdown ketat, serta dashboard monitor *read-only* 6 kartu & Multi-Timeframe Matrix).
 
-## Fitur Utama (Fase 1 – Fase 3)
-- **Konfigurasi Terpusat (`config.py`):** Risiko, RRR, sesi UTC (`07:00-16:00`), kebijakan lot minimum, dan parameter State Machine.
-- **Koneksi MT5 Single-Process (`core/mt5_client.py`):** Deteksi otomatis broker 2 vs 3 digit, kalibrasi UTC offset *fresh-tick only*, dan *idempotent auto-retry* (5x @ 500ms) dengan pencocokan cadangan multi-field.
-- **DXY Provider (`core/dxy_provider.py`):** Simbol broker langsung atau DXY sintetis rumus ICE (dengan fallback 5-pair dan *inner-join timestamp alignment*).
-- **SQLite State & Funnel (`core/state_manager.py`, `core/logger.py`):** Persistensi State Machine, reset Circuit Breaker berbasis UTC, dan *Signal Funnel Tracker*.
-- **Pengaman Anti-Ganas (`guardrails/anti_ganas.py`):** `isNewBar`, Single Position Guard, Max Spread USD, Cooldown 60 menit, dan Circuit Breaker 3 tingkat.
-- **Strategi 4 Layer & MTF Matrix (`strategy/`):** Pivot anti *look-ahead*, filter sesi/news/korelasi DXY, analisa seluruh timeframe (`D1 → H4 → H1 → M15 → M5`) via `mtf_analyzer.py`, BOS + SnD *fresh* (`H4 > H1`), State Machine SMC (`M5` / `M15` / `M15_OR_M5`), serta `order_calc_profit()` lot sizing, Partial `1:2`, BEP + komisi, & ATR Trailing Stop.
-- **Backtest 10–20 Tahun & Walk-Forward (`backtest/`):** Loader CSV/Parquet eksternal (`data_loader.py` untuk Dukascopy/HistData/MT5), simulasi intrabar M1 pesimis (*SL-first*), optimasi $O(N)$, opsi parameter ATR-relatif, breakdown per 5 tahun, `data/news_history.csv`, dan evaluator 4 Kriteria Lulus OOS.
-- **Dashboard & Runner (`dashboard/app.py`, `main.py`):** Streamlit *read-only* 6 kartu (`CHIEF / SCAN / VET / SIZE / FILLS / RISK`) + `Activity Tape` dan runner single-process (`dry_run_mode=True` default).
-- **Utilitas Diagnostik (`tools/`):** `measure_spread.py` (persentil ke-90) dan `check_history_data.py` (audit data historis 3-5 tahun).
+---
 
-## Menjalankan Unit Test
+## Arsitektur Pipeline (4 Layer + Anti-Ganas Guardrails)
+
+```mermaid
+flowchart TD
+    G["Anti-Ganas Guardrails: isNewBar, 1 Posisi, Spread, Cooldown 60m, Circuit Breaker UTC"] -->|Lolos| L1["Layer 1: Sesi 07-16 UTC, News Fail-Closed, Korelasi DXY ICE"]
+    L1 -->|Bias Valid| L2["Layer 2: BOS Objektif & Zona SnD Fresh (D1 > H4 > H1)"]
+    L2 -->|Zone Armed| L3["Layer 3: State Machine SMC (Sweep -> CHoCH + Disp. -> FVG Limit)"]
+    L3 -->|Setup Valid| L4["Layer 4: Lot order_calc_profit, Partial 1:2, BEP+Biaya, ATR Trail / 1:5"]
+```
+
+### Sorotan Rekayasa Kuantitatif
+* **Eksekusi Single-Process MT5 (`core/mt5_client.py`):** Deteksi otomatis broker 2 vs 3 digit, kalibrasi offset waktu server terhadap UTC berbasis *fresh-tick*, dan *idempotent auto-retry* (`5x @ 500ms`) dengan pencocokan cadangan multi-field agar kebal order ganda.
+* **DXY Provider (`core/dxy_provider.py`):** Memvalidasi simbol DXY broker (menolak saham/ETF seperti `USDX` Nasdaq) dan otomatis membangun DXY sintetis rumus ICE 6-pair (atau fallback 5-pair) dengan *inner-join timestamp alignment*.
+* **State Machine Persisten SQLite (`core/state_manager.py`, `strategy/layer3_smc_m5.py`):** `IDLE → ZONE_ARMED → SWEEP_DETECTED → CHOCH_CONFIRMED → PENDING → IN_POSITION → COOLDOWN`, dengan `IN_POSITION` kebal terhadap reset akhir sesi.
+* **Anti Look-Ahead Bias (`strategy/indicators.py`):** Pivot window `N` baru sah dikonfirmasi pada bar `k + N`, menggunakan fungsi murni yang sama persis antara backtest dan live.
+* **Multi-Timeframe Analysis (`strategy/mtf_analyzer.py`):** Matriks keselarasan `D1 → H4 → H1 → M15 → M5` dan dukungan pemilihan `entry_timeframe` (`"H1"`, `"M5"`, `"M15"`, `"M15_OR_M5"`).
+* **Backtester Intrabar & 20-Year Ready (`backtest/`):** Simulasi asumsi pesimis (*SL-first* saat ambigu), dukungan ZIP/CSV/Parquet Dukascopy/HistData/MT5 (`data_loader.py`), Walk-Forward bergulir (`walk_forward.py`), serta breakdown rezim per 5 tahun.
+* **Dashboard Read-Only (`dashboard/app.py`):** Streamlit 6 kartu (`CHIEF`, `SCAN`, `VET`, `SIZE`, `FILLS`, `RISK`), tabel MTF Matrix, `Activity Tape`, *Signal Funnel*, dan ringkasan backtest tanpa menyentuh koneksi MT5 secara langsung.
+
+---
+
+## Struktur Proyek
+
+```text
+d:\trading\
+├── .github/workflows/ci.yml      # GitHub Actions CI (compileall + pytest pada windows-latest)
+├── config.py                     # Konfigurasi terpusat (risiko, RRR, sesi UTC, entry_timeframe, guardrails)
+├── main.py                       # Runner single-process MT5 (dry_run_mode = True secara default)
+├── run_backtest.py               # CLI backtest MT5, CSV/ZIP 10-20 tahun, & evaluator kriteria OOS
+├── core/                         # MT5Client, DXYProvider, StateManager (SQLite), & Funnel Logger
+├── guardrails/                   # AntiGanasGuard (isNewBar, Spread, Cooldown, Circuit Breaker UTC)
+├── strategy/                     # Indicators, Layer 1-4, & MTF Analyzer (D1..M5)
+├── backtest/                     # Engine O(N) intrabar, Data Loader multi-format, & Walk-Forward
+├── dashboard/                    # Streamlit read-only 6-card terminal UI
+├── tools/                        # measure_spread.py (p90) & check_history_data.py
+├── data/                         # news_events.json (fail-closed) & news_history.csv
+├── docs/                         # Dokumentasi pemetaan skill & handoff (bebas kredensial)
+└── tests/                        # 25 unit & integration tests (pytest dengan FakeMT5)
+```
+
+---
+
+## Quick Start
+
+### 1. Setup Environment
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 2. Jalankan Seluruh Test (Tanpa Perlu MT5 Aktif)
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-## Referensi Arsitektur & Dokumentasi Skill
-- Pemetaan skill & adaptasi (termasuk adaptasi selektif pola `TauricResearch/TradingAgents` untuk layer AI reasoning di Fase 4): [`docs/Skill AI – Project XAUUSD Sniper.xlsx`](docs/Skill%20AI%20%E2%80%93%20Project%20XAUUSD%20Sniper.xlsx)
+### 3. Audit Data & Kalibrasi Spread Broker MT5
+*(Pastikan MetaTrader 5 Desktop terbuka, login akun Demo, dan tombol `Algo Trading` aktif)*
+```powershell
+.\.venv\Scripts\python.exe tools/check_history_data.py --years 4
+.\.venv\Scripts\python.exe tools/measure_spread.py --minutes 15
+```
 
+### 4. Jalankan Backtest
+```powershell
+# Dari data terminal MT5
+.\.venv\Scripts\python.exe run_backtest.py --source mt5 --balance 1000
+
+# Dari arsip CSV/ZIP historis H1 multi-tahun (mode ATR-relatif)
+.\.venv\Scripts\python.exe run_backtest.py --source h1_csv --xau data/XAUUSD_H1_2009_2026.zip --balance 2000 --atr-relative --fvg-ratio 0.15 --trail-atr 0.0 --pending-expiry 36.0
+```
+
+### 5. Jalankan Mode Diagnostik (`Dry-Run`) & Dashboard Streamlit
+```powershell
+# Terminal 1: Engine bot (dry_run_mode = True secara default)
+.\.venv\Scripts\python.exe main.py
+
+# Terminal 2: Dashboard monitor read-only
+.\.venv\Scripts\streamlit.exe run dashboard/app.py
+```
+
+---
+
+## Dokumentasi & Referensi
+- Pemetaan skill & adaptasi: [`docs/Skill AI – Project XAUUSD Sniper.xlsx`](docs/Skill%20AI%20%E2%80%93%20Project%20XAUUSD%20Sniper.xlsx)
+- Handoff teknis: [`docs/handoff/fase1_fase2_handoff.md`](docs/handoff/fase1_fase2_handoff.md) & [`docs/handoff/fase3_handoff.md`](docs/handoff/fase3_handoff.md)
+
+---
+
+> **Disclaimer:** Proyek ini dibuat untuk tujuan riset kuantitatif, pengujian strategi, dan otomasi teknis. Performa backtest historis tidak menjamin hasil di akun real, khususnya pada instrumen volatil seperti XAUUSD. Selalu lakukan uji kelayakan Out-of-Sample dan *forward test* di akun Demo sebelum menggunakan dana riil.
