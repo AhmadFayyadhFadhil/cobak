@@ -80,12 +80,16 @@ def run_walk_forward(
     m5_df: pd.DataFrame,
     h1_df: pd.DataFrame,
     h4_df: pd.DataFrame,
-    dxy_h4: pd.DataFrame,
+    dxy_h4: Optional[pd.DataFrame],
     m1_df: Optional[pd.DataFrame],
     news_history_df: pd.DataFrame,
     n_splits: int,
     param_grid: Sequence[Dict[str, Any]],
     base_cfg: BotConfig = CONFIG,
+    d1_df: Optional[pd.DataFrame] = None,
+    m15_df: Optional[pd.DataFrame] = None,
+    initial_balance: float = 2000.0,
+    point: float = 0.01,
 ) -> WalkForwardSummary:
     """Jalankan Walk-Forward rolling (IS -> OOS) dengan maksimal 4 parameter inti."""
     for p in param_grid:
@@ -95,7 +99,9 @@ def run_walk_forward(
                 f"Parameter tidak diizinkan di Walk-Forward (risiko overfit): {sorted(unknown)}"
             )
 
-    n = len(m5_df)
+    is_h1_mode = base_cfg.entry_timeframe == "H1"
+    primary_df = h1_df if is_h1_mode else m5_df
+    n = len(primary_df)
     if n_splits < 1 or n < 100:
         raise ValueError("Data atau n_splits tidak mencukupi untuk Walk-Forward.")
 
@@ -109,8 +115,8 @@ def run_walk_forward(
         is_end = (w + 1) * chunk
         oos_end = min(n, (w + 2) * chunk)
 
-        m5_is = m5_df.iloc[is_start:is_end].copy()
-        m5_oos = m5_df.iloc[is_end:oos_end].copy()
+        prim_is = primary_df.iloc[is_start:is_end].copy()
+        prim_oos = primary_df.iloc[is_end:oos_end].copy()
 
         best_score = -1e9
         best_params = dict(param_grid[0])
@@ -118,7 +124,14 @@ def run_walk_forward(
 
         for params in param_grid:
             cfg = replace(base_cfg, **params)
-            res_is = BacktestEngine(cfg).run(m5_is, h1_df, h4_df, dxy_h4, m1_df, news_history_df)
+            if is_h1_mode:
+                res_is = BacktestEngine(cfg, point=point).run(
+                    m5_df, prim_is, h4_df, dxy_h4, m1_df, news_history_df, initial_balance, d1_df, m15_df
+                )
+            else:
+                res_is = BacktestEngine(cfg, point=point).run(
+                    prim_is, h1_df, h4_df, dxy_h4, m1_df, news_history_df, initial_balance, d1_df, m15_df
+                )
             score = res_is.expectancy_r * max(1, res_is.total_trades)
             if score > best_score:
                 best_score = score
@@ -126,7 +139,14 @@ def run_walk_forward(
                 best_is_exp = res_is.expectancy_r
 
         best_cfg = replace(base_cfg, **best_params)
-        res_oos = BacktestEngine(best_cfg).run(m5_oos, h1_df, h4_df, dxy_h4, m1_df, news_history_df)
+        if is_h1_mode:
+            res_oos = BacktestEngine(best_cfg, point=point).run(
+                m5_df, prim_oos, h4_df, dxy_h4, m1_df, news_history_df, initial_balance, d1_df, m15_df
+            )
+        else:
+            res_oos = BacktestEngine(best_cfg, point=point).run(
+                prim_oos, h1_df, h4_df, dxy_h4, m1_df, news_history_df, initial_balance, d1_df, m15_df
+            )
         windows.append(
             WalkForwardWindowResult(
                 window_index=w + 1,

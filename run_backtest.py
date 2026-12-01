@@ -21,7 +21,7 @@ from backtest.data_loader import (
     resample_h1_to_higher_timeframes,
 )
 from backtest.engine import BacktestEngine, BacktestResult, load_news_history_csv
-from backtest.walk_forward import evaluate_oos_pass_criteria
+from backtest.walk_forward import evaluate_oos_pass_criteria, run_walk_forward
 from config import CONFIG, DATA_DIR, BotConfig
 from core.dxy_provider import DXYProvider
 from core.logger import format_funnel_report
@@ -115,6 +115,8 @@ def main(
     fvg_ratio: Optional[float] = None,
     trail_atr: Optional[float] = None,
     pending_expiry: Optional[float] = None,
+    walk_forward: bool = False,
+    wf_splits: int = 3,
     save_json: bool = True,
 ) -> BacktestResult:
     cfg = CONFIG
@@ -197,6 +199,34 @@ def main(
                 f"PF={stats['profit_factor']:.2f} | Exp={stats['expectancy_r']:.2f}R"
             )
     print("\n" + format_funnel_report(date_range, result.funnel))
+
+    if walk_forward:
+        grid = [
+            {"pivot_window": 4, "sl_atr_multiplier": 0.5, "zone_armed_timeout_hours": cfg.zone_armed_timeout_hours},
+            {"pivot_window": 5, "sl_atr_multiplier": 0.5, "zone_armed_timeout_hours": cfg.zone_armed_timeout_hours},
+            {"pivot_window": 5, "sl_atr_multiplier": 0.75, "zone_armed_timeout_hours": cfg.zone_armed_timeout_hours},
+        ]
+        wf = run_walk_forward(
+            m5_df=dataset.get("M5", pd.DataFrame()),
+            h1_df=dataset["H1"],
+            h4_df=dataset["H4"],
+            dxy_h4=dataset.get("DXY_H4"),
+            m1_df=dataset.get("M1"),
+            news_history_df=news_df,
+            n_splits=wf_splits,
+            param_grid=grid,
+            base_cfg=cfg,
+            d1_df=dataset.get("D1"),
+            m15_df=dataset.get("M15"),
+            initial_balance=balance,
+            point=point,
+        )
+        c = wf.oos_criteria
+        print(f"\n=== WALK-FORWARD OOS SUMMARY ({wf_splits} Windows) ===")
+        for w in wf.windows:
+            print(f"  Window {w.window_index}: best={w.best_params} | IS_Exp={w.is_expectancy_r:.2f}R | OOS_Trades={len(w.oos_trades)} | OOS_MaxDD={w.oos_max_dd_pct:.2f}%")
+        print(f"  OOS Combined -> Trades={c.trade_count} | PF={c.profit_factor:.2f} | Exp={c.expectancy_r:.2f}R | MaxDD={c.max_drawdown_pct:.2f}% | {'LULUS' if c.passed else 'BELUM LULUS'}")
+
     return result
 
 
@@ -211,6 +241,8 @@ if __name__ == "__main__":
     parser.add_argument("--trail-atr", type=float, default=None, help="Multiplier ATR trailing setelah 1:2 (0=BEP saja menuju 1:5)")
     parser.add_argument("--pending-expiry", type=float, default=None, help="Masa berlaku pending limit order (jam)")
     parser.add_argument("--atr-relative", action="store_true", help="Gunakan spread & trail berbasis ATR (untuk 10-20 tahun)")
+    parser.add_argument("--walk-forward", action="store_true", help="Jalankan evaluasi Walk-Forward rolling IS->OOS")
+    parser.add_argument("--wf-splits", type=int, default=3, help="Jumlah jendela Walk-Forward")
     args = parser.parse_args()
     main(
         args.source,
@@ -222,4 +254,6 @@ if __name__ == "__main__":
         fvg_ratio=args.fvg_ratio,
         trail_atr=args.trail_atr,
         pending_expiry=args.pending_expiry,
+        walk_forward=args.walk_forward,
+        wf_splits=args.wf_splits,
     )

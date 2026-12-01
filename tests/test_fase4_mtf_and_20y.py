@@ -290,3 +290,51 @@ def test_h1_bep_only_trail_off_and_fvg_proximal_entry(tmp_path: Path) -> None:
     assert act.action == "PLACE_LIMIT"
     # FVG = [2001.5, 2003.8] (lebar 2.3) -> 25% dari atas = 2003.8 - 0.25 * 2.3 = 2003.225
     assert act.limit_price == pytest.approx(2003.8 - 0.25 * (2003.8 - 2001.5), abs=1e-4)
+
+
+def test_walk_forward_h1_mode_and_news_json_updater(tmp_path: Path) -> None:
+    """Walk-Forward mendukung entry_timeframe=H1 dan update_news_events memperbarui JSON secara atomik."""
+    from backtest.walk_forward import run_walk_forward
+    from tools.update_news_json import update_news_events
+
+    now_utc = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)
+    news_path = tmp_path / "news.json"
+    res_news = update_news_events(
+        json_path=news_path,
+        event_time_utc="2026-12-04T13:30:00Z",
+        event_title="Non-Farm Employment Change",
+        now_utc=now_utc,
+    )
+    assert len(res_news["events"]) == 1
+    assert res_news["updated_at_utc"] == "2026-12-01T06:00:00Z"
+
+    t0 = datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc)
+    h1_times = pd.date_range(t0, periods=360, freq="1h", tz="UTC")
+    c = 2650.0 + np.cumsum(np.random.default_rng(11).normal(0.0, 0.8, size=len(h1_times)))
+    h1_df = pd.DataFrame(
+        {
+            "time_utc": h1_times,
+            "open": c - 0.3,
+            "high": c + 1.0,
+            "low": c - 1.0,
+            "close": c,
+            "tick_volume": 100.0,
+            "spread": 25.0,
+        }
+    )
+    from backtest.data_loader import resample_h1_to_higher_timeframes
+
+    mtf = resample_h1_to_higher_timeframes(h1_df)
+    wf = run_walk_forward(
+        m5_df=pd.DataFrame(),
+        h1_df=mtf["H1"],
+        h4_df=mtf["H4"],
+        dxy_h4=None,
+        m1_df=None,
+        news_history_df=pd.DataFrame(),
+        n_splits=2,
+        param_grid=[{"pivot_window": 4}, {"pivot_window": 5}],
+        base_cfg=BotConfig(entry_timeframe="H1"),
+        d1_df=mtf["D1"],
+    )
+    assert len(wf.windows) == 2

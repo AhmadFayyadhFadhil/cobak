@@ -1,5 +1,9 @@
 # XAUUSD "Sniper" Quantitative Trading Engine
 
+[![CI](https://github.com/AhmadFayyadhFadhil/cobak/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadFayyadhFadhil/cobak/actions/workflows/ci.yml)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 Mesin trading algoritmik **XAUUSD (Emas)** berbasis **Python + MetaTrader 5** dengan karakter *Sniper* (selektif, single-position tanpa Martingale/Grid/Averaging, proteksi drawdown ketat, serta dashboard monitor *read-only* 6 kartu & Multi-Timeframe Matrix).
 
 ---
@@ -60,29 +64,28 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-### 3. Audit Data & Kalibrasi Spread Broker MT5
+### 3. Audit Data, News & Kalibrasi Spread Broker MT5
 *(Pastikan MetaTrader 5 Desktop terbuka, login akun Demo, dan tombol `Algo Trading` aktif)*
 ```powershell
 .\.venv\Scripts\python.exe tools/check_history_data.py --years 4
 .\.venv\Scripts\python.exe tools/measure_spread.py --minutes 15
+.\.venv\Scripts\python.exe tools/update_news_json.py --time-utc "2026-12-04T13:30:00Z" --title "Non-Farm Employment Change"
 ```
 
-### 4. Jalankan Backtest
+### 4. Jalankan Backtest & Walk-Forward
 ```powershell
 # Dari data terminal MT5
 .\.venv\Scripts\python.exe run_backtest.py --source mt5 --balance 1000
 
-# Dari arsip CSV/ZIP historis H1 multi-tahun (mode ATR-relatif)
-.\.venv\Scripts\python.exe run_backtest.py --source h1_csv --xau data/XAUUSD_H1_2009_2026.zip --balance 2000 --atr-relative --fvg-ratio 0.15 --trail-atr 0.0 --pending-expiry 36.0
+# Dari arsip CSV/ZIP historis H1 multi-tahun (mode ATR-relatif + Walk-Forward OOS)
+.\.venv\Scripts\python.exe run_backtest.py --source h1_csv --xau data/XAUUSD_H1_2009_2026.zip --balance 2000 --atr-relative --fvg-ratio 0.15 --trail-atr 0.0 --pending-expiry 36.0 --walk-forward
 ```
 
 ### 5. Jalankan Mode Diagnostik (`Dry-Run`) & Dashboard Streamlit
 ```powershell
-# Terminal 1: Engine bot (dry_run_mode = True secara default)
-.\.venv\Scripts\python.exe main.py
-
-# Terminal 2: Dashboard monitor read-only
-.\.venv\Scripts\streamlit.exe run dashboard/app.py
+# Cara cepat pakai script peluncur:
+.\scripts\run_demo.ps1
+.\scripts\run_dashboard.ps1
 ```
 
 ---
