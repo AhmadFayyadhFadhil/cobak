@@ -338,3 +338,54 @@ def test_walk_forward_h1_mode_and_news_json_updater(tmp_path: Path) -> None:
         d1_df=mtf["D1"],
     )
     assert len(wf.windows) == 2
+
+
+def test_dashboard_backtest_equity_curve_and_mt5_isolation() -> None:
+    """Equity curve & regime helper di dashboard akurat secara aritmetika dan bebas MetaTrader5."""
+    from pathlib import Path
+
+    from dashboard.app import build_backtest_equity_curve, build_regime_breakdown_df
+
+    app_src = Path("dashboard/app.py").read_text(encoding="utf-8")
+    assert "import MetaTrader5" not in app_src
+    assert "from MetaTrader5" not in app_src
+
+    empty_df = build_backtest_equity_curve([], initial_balance=2000.0, risk_pct=0.01)
+    assert empty_df.empty
+    assert list(empty_df.columns) == [
+        "trade_no",
+        "exit_time_utc",
+        "realized_r",
+        "cumulative_r",
+        "equity",
+        "drawdown_pct",
+    ]
+
+    trades = [
+        {"exit_time_utc": "2026-01-01T12:00:00+00:00", "realized_r": 2.0},
+        {"exit_time_utc": "2026-01-02T12:00:00+00:00", "realized_r": -1.0},
+        {"exit_time_utc": "2026-01-03T12:00:00+00:00", "realized_r": 1.5},
+    ]
+    curve = build_backtest_equity_curve(trades, initial_balance=1000.0, risk_pct=0.01)
+    assert len(curve) == 3
+    assert curve["equity"].iloc[0] == pytest.approx(1020.0, rel=1e-4)
+    assert curve["equity"].iloc[1] == pytest.approx(1009.8, rel=1e-4)
+    assert curve["drawdown_pct"].iloc[1] == pytest.approx(1.0, rel=1e-4)
+    assert curve["cumulative_r"].iloc[-1] == pytest.approx(2.5, rel=1e-4)
+
+    regime_df = build_regime_breakdown_df(
+        {
+            "2021-2025": {
+                "trades": 11,
+                "win_rate": 27.2727,
+                "profit_factor": 1.654,
+                "expectancy_r": 0.4123,
+            }
+        }
+    )
+    assert len(regime_df) == 1
+    assert regime_df.iloc[0]["Periode"] == "2021-2025"
+    assert regime_df.iloc[0]["Trades"] == 11
+    assert regime_df.iloc[0]["Win Rate (%)"] == 27.27
+    assert regime_df.iloc[0]["Profit Factor"] == 1.65
+    assert regime_df.iloc[0]["Expectancy (R)"] == 0.412

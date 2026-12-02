@@ -25,7 +25,7 @@ flowchart TD
 * **Anti Look-Ahead Bias (`strategy/indicators.py`):** Pivot window `N` baru sah dikonfirmasi pada bar `k + N`, menggunakan fungsi murni yang sama persis antara backtest dan live.
 * **Multi-Timeframe Analysis (`strategy/mtf_analyzer.py`):** Matriks keselarasan `D1 → H4 → H1 → M15 → M5` dan dukungan pemilihan `entry_timeframe` (`"H1"`, `"M5"`, `"M15"`, `"M15_OR_M5"`).
 * **Backtester Intrabar & 20-Year Ready (`backtest/`):** Simulasi asumsi pesimis (*SL-first* saat ambigu), dukungan ZIP/CSV/Parquet Dukascopy/HistData/MT5 (`data_loader.py`), Walk-Forward bergulir (`walk_forward.py`), serta breakdown rezim per 5 tahun.
-* **Dashboard Read-Only (`dashboard/app.py`):** Streamlit 6 kartu (`CHIEF`, `SCAN`, `VET`, `SIZE`, `FILLS`, `RISK`), tabel MTF Matrix, `Activity Tape`, *Signal Funnel*, dan ringkasan backtest tanpa menyentuh koneksi MT5 secara langsung.
+* **Dashboard Read-Only (`dashboard/app.py`):** Streamlit 6 kartu (`CHIEF`, `SCAN`, `VET`, `SIZE`, `FILLS`, `RISK`), tabel MTF Matrix, `Activity Tape`, *Signal Funnel*, grafik *Equity/Drawdown Curve* & breakdown 5-tahunan backtest tanpa menyentuh koneksi MT5 secara langsung.
 
 ---
 
@@ -45,7 +45,7 @@ d:\trading\
 ├── tools/                        # measure_spread.py (p90) & check_history_data.py
 ├── data/                         # news_events.json (fail-closed) & news_history.csv
 ├── docs/                         # Dokumentasi pemetaan skill & handoff (bebas kredensial)
-└── tests/                        # 25 unit & integration tests (pytest dengan FakeMT5)
+└── tests/                        # 27 unit & integration tests (pytest dengan FakeMT5)
 ```
 
 ---
@@ -90,7 +90,9 @@ python -m venv .venv
 
 ---
 
-## Dokumentasi & Referensi
+## Dokumentasi & Kontribusi
+- Panduan kontribusi & aturan rekayasa (`sniper-tdd`, `sniper-lean-code`): [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Riwayat versi: [`CHANGELOG.md`](CHANGELOG.md)
 - Pemetaan skill & adaptasi: [`docs/Skill AI – Project XAUUSD Sniper.xlsx`](docs/Skill%20AI%20%E2%80%93%20Project%20XAUUSD%20Sniper.xlsx)
 - Handoff teknis: [`docs/handoff/fase1_fase2_handoff.md`](docs/handoff/fase1_fase2_handoff.md) & [`docs/handoff/fase3_handoff.md`](docs/handoff/fase3_handoff.md)
 

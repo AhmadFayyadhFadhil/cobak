@@ -2,6 +2,11 @@
 
 Seluruh perubahan penting pada proyek **XAUUSD "Sniper" Quantitative Trading Engine** dicatat di sini.
 
+## [0.3.2] - 2026-12-02
+### Added
+- Grafik **Equity Curve (USD)**, **Drawdown Curve (%)**, serta tabel **Breakdown 5-Tahunan (Regime Stability)** pada `dashboard/app.py` lewat helper `build_backtest_equity_curve` dan `build_regime_breakdown_df` (beserta unit test TDD & verifikasi isolasi `MetaTrader5`).
+- File kebersihan & tata kelola repo GitHub: `.gitattributes`, `.editorconfig`, `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, dan template issue (`.github/ISSUE_TEMPLATE/bug_report.md`, `strategy_idea.md`).
+
 ## [0.3.1] - 2026-12-01
 ### Added
 - Dukungan penuh `entry_timeframe="H1"` pada `backtest/walk_forward.py` serta flag CLI `--walk-forward` dan `--wf-splits` di `run_backtest.py`.

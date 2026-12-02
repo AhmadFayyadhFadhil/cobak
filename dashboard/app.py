@@ -12,7 +12,7 @@ import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 ROOT_DIR = str(Path(__file__).resolve().parent.parent)
 if ROOT_DIR not in sys.path:
@@ -187,9 +187,90 @@ def render_streamlit_dashboard() -> None:
             if bt.get("news_coverage_note"):
                 st.info(bt["news_coverage_note"])
             if bt.get("trades"):
+                curve = build_backtest_equity_curve(
+                    bt["trades"],
+                    initial_balance=float(bt.get("initial_balance", 0.0)),
+                    risk_pct=CONFIG.risk_per_trade_pct,
+                )
+                if not curve.empty:
+                    chart_col, dd_col = st.columns(2)
+                    with chart_col:
+                        st.markdown("**Equity Curve (USD)**")
+                        st.line_chart(curve.set_index("trade_no")[["equity"]])
+                    with dd_col:
+                        st.markdown("**Drawdown Curve (%)**")
+                        st.area_chart(curve.set_index("trade_no")[["drawdown_pct"]])
+            regime_df = build_regime_breakdown_df(bt.get("regime_breakdown") or {})
+            if not regime_df.empty:
+                st.markdown("**Breakdown 5-Tahunan (Regime Stability)**")
+                st.dataframe(regime_df, use_container_width=True, hide_index=True)
+            if bt.get("trades"):
+                st.markdown("**Daftar Trade Backtest**")
                 st.dataframe(pd.DataFrame(bt["trades"]), use_container_width=True, hide_index=True)
         except Exception as exc:  # noqa: BLE001
             st.warning(f"Gagal memuat laporan backtest: {exc}")
+
+
+def build_backtest_equity_curve(
+    trades: List[Dict[str, Any]],
+    initial_balance: float,
+    risk_pct: float,
+) -> pd.DataFrame:
+    """Bangun kurva ekuitas & drawdown per trade dari payload trades backtest."""
+    columns = [
+        "trade_no",
+        "exit_time_utc",
+        "realized_r",
+        "cumulative_r",
+        "equity",
+        "drawdown_pct",
+    ]
+    if not trades or initial_balance <= 0:
+        return pd.DataFrame(columns=columns)
+
+    equity = float(initial_balance)
+    peak = equity
+    cum_r = 0.0
+    rows: List[Dict[str, Any]] = []
+    for idx, trade in enumerate(trades, start=1):
+        realized_r = float(trade.get("realized_r", 0.0))
+        cum_r += realized_r
+        # Compound per-trade P&L matching engine risk fraction on equity at entry
+        equity = equity * (1.0 + realized_r * float(risk_pct))
+        peak = max(peak, equity)
+        dd_pct = ((peak - equity) / peak * 100.0) if peak > 0 else 0.0
+        rows.append(
+            {
+                "trade_no": idx,
+                "exit_time_utc": str(trade.get("exit_time_utc", "")),
+                "realized_r": round(realized_r, 3),
+                "cumulative_r": round(cum_r, 3),
+                "equity": round(equity, 2),
+                "drawdown_pct": round(dd_pct, 2),
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
+
+
+def build_regime_breakdown_df(regime_breakdown: Dict[str, Dict[str, Any]]) -> pd.DataFrame:
+    """Konversi ringkasan regime 5-tahunan menjadi DataFrame terurut siap tampil."""
+    if not regime_breakdown:
+        return pd.DataFrame(
+            columns=["Periode", "Trades", "Win Rate (%)", "Profit Factor", "Expectancy (R)"]
+        )
+    rows: List[Dict[str, Any]] = []
+    for period in sorted(regime_breakdown.keys()):
+        metrics = regime_breakdown[period] or {}
+        rows.append(
+            {
+                "Periode": period,
+                "Trades": int(metrics.get("trades", 0)),
+                "Win Rate (%)": round(float(metrics.get("win_rate", 0.0)), 2),
+                "Profit Factor": round(float(metrics.get("profit_factor", 0.0)), 2),
+                "Expectancy (R)": round(float(metrics.get("expectancy_r", 0.0)), 3),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 if __name__ == "__main__":
