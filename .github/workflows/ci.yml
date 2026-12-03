@@ -27,5 +27,8 @@ jobs:
       - name: Bytecode compile check
         run: python -m compileall -q config.py core guardrails strategy backtest dashboard tools main.py run_backtest.py
 
+      - name: Verify Dashboard MetaTrader5 isolation
+        run: python -c "from pathlib import Path; src=Path('dashboard/app.py').read_text(encoding='utf-8'); assert 'import MetaTrader5' not in src and 'from MetaTrader5' not in src"
+
       - name: Run unit and integration tests
         run: python -m pytest -v

@@ -42,10 +42,10 @@ d:\trading\
 ├── strategy/                     # Indicators, Layer 1-4, & MTF Analyzer (D1..M5)
 ├── backtest/                     # Engine O(N) intrabar, Data Loader multi-format, & Walk-Forward
 ├── dashboard/                    # Streamlit read-only 6-card terminal UI
-├── tools/                        # measure_spread.py (p90) & check_history_data.py
+├── tools/                        # measure_spread.py, check_history_data.py, update_news_json.py, & export_backtest_csv.py
 ├── data/                         # news_events.json (fail-closed) & news_history.csv
 ├── docs/                         # Dokumentasi pemetaan skill & handoff (bebas kredensial)
-└── tests/                        # 27 unit & integration tests (pytest dengan FakeMT5)
+└── tests/                        # 28 unit & integration tests (pytest dengan FakeMT5)
 ```
 
 ---
@@ -79,6 +79,9 @@ python -m venv .venv
 
 # Dari arsip CSV/ZIP historis H1 multi-tahun (mode ATR-relatif + Walk-Forward OOS)
 .\.venv\Scripts\python.exe run_backtest.py --source h1_csv --xau data/XAUUSD_H1_2009_2026.zip --balance 2000 --atr-relative --fvg-ratio 0.15 --trail-atr 0.0 --pending-expiry 36.0 --walk-forward
+
+# Ekspor hasil backtest terakhir ke CSV trade log & laporan Markdown
+.\.venv\Scripts\python.exe tools/export_backtest_csv.py
 ```
 
 ### 5. Jalankan Mode Diagnostik (`Dry-Run`) & Dashboard Streamlit
@@ -92,6 +95,7 @@ python -m venv .venv
 
 ## Dokumentasi & Kontribusi
 - Panduan kontribusi & aturan rekayasa (`sniper-tdd`, `sniper-lean-code`): [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Kebijakan keamanan & kredensial: [`SECURITY.md`](SECURITY.md)
 - Riwayat versi: [`CHANGELOG.md`](CHANGELOG.md)
 - Pemetaan skill & adaptasi: [`docs/Skill AI – Project XAUUSD Sniper.xlsx`](docs/Skill%20AI%20%E2%80%93%20Project%20XAUUSD%20Sniper.xlsx)
 - Handoff teknis: [`docs/handoff/fase1_fase2_handoff.md`](docs/handoff/fase1_fase2_handoff.md) & [`docs/handoff/fase3_handoff.md`](docs/handoff/fase3_handoff.md)

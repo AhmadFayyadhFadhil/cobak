@@ -389,3 +389,66 @@ def test_dashboard_backtest_equity_curve_and_mt5_isolation() -> None:
     assert regime_df.iloc[0]["Win Rate (%)"] == 27.27
     assert regime_df.iloc[0]["Profit Factor"] == 1.65
     assert regime_df.iloc[0]["Expectancy (R)"] == 0.412
+
+
+def test_export_backtest_csv_and_diagnostics(tmp_path: Path) -> None:
+    """Tool ekspor backtest CSV/Markdown dan metrik diagnostik trade akurat (sniper-tdd)."""
+    import json
+
+    from tools.export_backtest_csv import (
+        compute_trade_diagnostics,
+        export_backtest_artifacts,
+        render_markdown_report,
+    )
+
+    empty_diag = compute_trade_diagnostics({"trades": []})
+    assert empty_diag["max_win_streak"] == 0
+    assert empty_diag["max_loss_streak"] == 0
+    assert empty_diag["recovery_factor"] == 0.0
+
+    payload = {
+        "source": "H1-CSV",
+        "date_range": "2020-01-01 s/d 2025-12-31",
+        "initial_balance": 1000.0,
+        "final_balance": 1200.0,
+        "total_trades": 5,
+        "win_rate": 60.0,
+        "profit_factor": 2.5,
+        "expectancy_r": 0.6,
+        "max_drawdown_pct": 5.0,
+        "trades": [
+            {"direction": "BUY", "realized_r": 2.0, "exit_reason": "TAKE_PROFIT"},
+            {"direction": "BUY", "realized_r": 1.5, "exit_reason": "BEP_OR_TRAIL"},
+            {"direction": "SELL", "realized_r": -1.0, "exit_reason": "STOP_LOSS"},
+            {"direction": "SELL", "realized_r": -1.0, "exit_reason": "STOP_LOSS"},
+            {"direction": "BUY", "realized_r": 1.5, "exit_reason": "TAKE_PROFIT"},
+        ],
+    }
+
+    diag = compute_trade_diagnostics(payload)
+    assert diag["max_win_streak"] == 2
+    assert diag["max_loss_streak"] == 2
+    assert diag["best_trade_r"] == pytest.approx(2.0)
+    assert diag["worst_trade_r"] == pytest.approx(-1.0)
+    assert diag["avg_win_r"] == pytest.approx(5.0 / 3.0, rel=1e-3)
+    assert diag["avg_loss_r"] == pytest.approx(-1.0)
+    assert diag["recovery_factor"] == pytest.approx(4.0)
+    assert diag["buy_trades"] == 3
+    assert diag["sell_trades"] == 2
+    assert diag["buy_win_rate"] == pytest.approx(100.0)
+    assert diag["sell_win_rate"] == pytest.approx(0.0)
+
+    json_path = tmp_path / "bt.json"
+    json_path.write_text(json.dumps(payload), encoding="utf-8")
+    csv_path = tmp_path / "trades.csv"
+    md_path = tmp_path / "report.md"
+
+    export_backtest_artifacts(json_path=json_path, csv_path=csv_path, md_path=md_path)
+    assert csv_path.exists()
+    assert md_path.exists()
+
+    exported_df = pd.read_csv(csv_path)
+    assert len(exported_df) == 5
+    md_text = render_markdown_report(payload)
+    assert "Recovery Factor" in md_text
+    assert "Profit Factor" in md_text

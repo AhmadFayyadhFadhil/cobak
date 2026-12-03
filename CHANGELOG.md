@@ -2,6 +2,12 @@
 
 Seluruh perubahan penting pada proyek **XAUUSD "Sniper" Quantitative Trading Engine** dicatat di sini.
 
+## [0.3.3] - 2026-12-03
+### Added
+- Utilitas ekspor laporan backtest `tools/export_backtest_csv.py` (`compute_trade_diagnostics`, `render_markdown_report`, `export_backtest_artifacts`) untuk mengekspor `data/backtest_latest.json` ke CSV trade log dan laporan Markdown ringkas lengkap dengan status OOS Gate.
+- Metrik diagnostik lanjutan (*Recovery Factor*, *Max Win/Loss Streak*, *Best/Worst R*, *BUY/SELL Win Rate*) serta tombol **Unduh Trades CSV** langsung di `dashboard/app.py`.
+- Kebijakan keamanan operasional `SECURITY.md`, step verifikasi isolasi `MetaTrader5` di `.github/workflows/ci.yml`, dan penyelarasan versi `pyproject.toml`.
+
 ## [0.3.2] - 2026-12-02
 ### Added
 - Grafik **Equity Curve (USD)**, **Drawdown Curve (%)**, serta tabel **Breakdown 5-Tahunan (Regime Stability)** pada `dashboard/app.py` lewat helper `build_backtest_equity_curve` dan `build_regime_breakdown_df` (beserta unit test TDD & verifikasi isolasi `MetaTrader5`).

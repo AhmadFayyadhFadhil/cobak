@@ -22,6 +22,7 @@ import pandas as pd
 
 from config import CONFIG, DATA_DIR, DB_PATH
 from core.state_manager import StateManager
+from tools.export_backtest_csv import compute_trade_diagnostics
 
 BACKTEST_REPORT_JSON = DATA_DIR / "backtest_latest.json"
 
@@ -187,6 +188,22 @@ def render_streamlit_dashboard() -> None:
             if bt.get("news_coverage_note"):
                 st.info(bt["news_coverage_note"])
             if bt.get("trades"):
+                diag = compute_trade_diagnostics(bt)
+                d1, d2, d3, d4 = st.columns(4)
+                d1.metric("Recovery Factor", f"{diag['recovery_factor']:.2f}")
+                d2.metric(
+                    "Max Streak (W / L)",
+                    f"{diag['max_win_streak']} / {diag['max_loss_streak']}",
+                )
+                d3.metric(
+                    "Best / Worst (R)",
+                    f"{diag['best_trade_r']:+.2f}R / {diag['worst_trade_r']:+.2f}R",
+                )
+                d4.metric(
+                    "BUY / SELL Win Rate",
+                    f"{diag['buy_win_rate']:.1f}% ({diag['buy_trades']}) / "
+                    f"{diag['sell_win_rate']:.1f}% ({diag['sell_trades']})",
+                )
                 curve = build_backtest_equity_curve(
                     bt["trades"],
                     initial_balance=float(bt.get("initial_balance", 0.0)),
@@ -205,8 +222,15 @@ def render_streamlit_dashboard() -> None:
                 st.markdown("**Breakdown 5-Tahunan (Regime Stability)**")
                 st.dataframe(regime_df, use_container_width=True, hide_index=True)
             if bt.get("trades"):
+                trades_df = pd.DataFrame(bt["trades"])
                 st.markdown("**Daftar Trade Backtest**")
-                st.dataframe(pd.DataFrame(bt["trades"]), use_container_width=True, hide_index=True)
+                st.download_button(
+                    label="Unduh Trades CSV",
+                    data=trades_df.to_csv(index=False).encode("utf-8"),
+                    file_name="xauusd_sniper_backtest_trades.csv",
+                    mime="text/csv",
+                )
+                st.dataframe(trades_df, use_container_width=True, hide_index=True)
         except Exception as exc:  # noqa: BLE001
             st.warning(f"Gagal memuat laporan backtest: {exc}")
 
